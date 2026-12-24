@@ -197,6 +197,13 @@ def finalize_reservation(request, event_id, action):
             event_id=event_id
         )
 
+        # asking to confirm twice is safe: stock is only counted once
+        if action == "confirm" and reservation.status == Reservation.Status.CONFIRMED:
+            return Response({
+                "success": True,
+                "data": reservation_data(reservation)
+            }, status=200)
+
         if reservation.status != Reservation.Status.RESERVED:
             return error_response(
                 "RESERVATION_FINALIZED",
@@ -204,7 +211,8 @@ def finalize_reservation(request, event_id, action):
                 409
             )
 
-        if reservation.expires_at <= timezone.now():
+        # a late payment can still be confirmed if the seats are free
+        if action == "release" and reservation.expires_at <= timezone.now():
             return error_response(
                 "RESERVATION_EXPIRED",
                 "Reservation has expired.",
@@ -212,7 +220,16 @@ def finalize_reservation(request, event_id, action):
             )
 
         if action == "confirm":
-            if ticket_type.sold_quantity + reservation.quantity > ticket_type.available_quantity:
+            held_by_others = (
+                Reservation.objects.filter(
+                    ticket_type=ticket_type,
+                    status=Reservation.Status.RESERVED,
+                    expires_at__gt=timezone.now()
+                ).exclude(pk=reservation.pk).aggregate(total=Sum("quantity"))["total"] or 0
+            )
+            needed = ticket_type.sold_quantity + held_by_others + reservation.quantity
+
+            if needed > ticket_type.available_quantity:
                 return error_response(
                     "INSUFFICIENT_TICKETS",
                     "Ticket capacity would be exceeded.",

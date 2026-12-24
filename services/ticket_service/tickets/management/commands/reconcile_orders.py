@@ -4,6 +4,7 @@ from datetime import timedelta
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from common.api import ApiError
 from tickets import clients, services
 from tickets.models import Order
 
@@ -20,5 +21,10 @@ class Command(BaseCommand):
             outcome, reference, reason = clients.lookup_payment(order.id)
             if outcome == "missing":
                 outcome, reason = "failed", "Payment was never processed."
-            order = services.settle(order.id, outcome, reference, reason)
+            try:
+                order = services.settle(order.id, outcome, reference, reason)
+            except ApiError as error:
+                # one bad order must not stop the rest
+                self.stderr.write(f"{order.id}: {error.message}")
+                continue
             self.stdout.write(f"{order.id}: {order.status}")

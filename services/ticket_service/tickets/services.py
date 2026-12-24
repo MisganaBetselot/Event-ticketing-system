@@ -41,9 +41,16 @@ def reserve(user, event_id, ticket_type_id, quantity, info, key):
             idempotency_key=key,
         )
 
-    reservation = clients.reserve_event_tickets(
-        event_id, ticket_type_id, order.id, quantity
-    )
+    try:
+        reservation = clients.reserve_event_tickets(
+            event_id, ticket_type_id, order.id, quantity
+        )
+    except ApiError as error:
+        # A 4xx means nothing was reserved and nobody paid, so drop the order.
+        # After a timeout or 5xx we don't know, so reconcile_orders settles it later.
+        if error.status_code < 500:
+            order.delete()
+        raise
 
     # Use the price snapshot returned by Event Service.
     with transaction.atomic():
@@ -66,9 +73,20 @@ def settle(order_id, outcome, reference="", reason=""):
 
     if outcome == "success":
         # If confirmation fails, leave the order pending; do not issue tickets.
-        clients.confirm_event_reservation(event_id, order.id)
+        try:
+            clients.confirm_event_reservation(event_id, order.id)
+        except ApiError as error:
+            if error.code != "INSUFFICIENT_TICKETS":
+                raise
+            outcome = "failed"
+            reason = "Sold out before the payment was confirmed. A refund is needed."
     else:
-        clients.release_event_reservation(event_id, order.id)
+        try:
+            clients.release_event_reservation(event_id, order.id)
+        except ApiError as error:
+            # nothing is being held, so the order can still be closed
+            if error.code not in ("RESERVATION_NOT_FOUND", "RESERVATION_EXPIRED"):
+                raise
 
     with transaction.atomic():
         order = Order.objects.select_for_update().get(pk=order_id)

@@ -47,6 +47,7 @@ class LoginSerializer(TokenObtainPairSerializer):
         token = super().get_token(user)
         # other services read the role from the token
         token['role'] = user.role
+        token['email'] = user.email
         return token
 
     def validate(self, attrs):

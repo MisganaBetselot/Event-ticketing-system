@@ -207,10 +207,46 @@ class InternalReservationTests(APITestCase):
         )
 
         self.assertEqual(first.status_code, 200)
-        self.assertEqual(second.status_code, 409)
+        self.assertEqual(second.status_code, 200)
 
         self.ticket_type.refresh_from_db()
         self.assertEqual(self.ticket_type.sold_quantity, 2)
+
+    def expire(self):
+        Reservation.objects.update(expires_at=timezone.now() - timedelta(minutes=1))
+
+    def confirm(self, reservation_id):
+        return self.client.post(
+            self.confirm_url,
+            {"reservation_id": str(reservation_id)},
+            format="json",
+            **self.headers,
+        )
+
+    def test_late_confirm_works_if_seats_are_free(self):
+        self.reserve(quantity=2)
+        self.expire()
+        self.assertEqual(self.confirm(self.reservation_id).status_code, 200)
+
+    def test_late_confirm_rejected_if_seats_were_taken(self):
+        self.reserve(quantity=2)
+        self.expire()
+        self.reserve(quantity=9, reservation_id=uuid.uuid4())
+        self.assertEqual(self.confirm(self.reservation_id).status_code, 409)
+
+    def test_edit_and_delete_ticket_type(self):
+        token = AccessToken()
+        token["user_id"] = str(self.event.organizer_id)
+        token["role"] = "organizer"
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        url = f"/api/events/{self.event.id}/ticket-types/{self.ticket_type.id}/"
+
+        self.reserve(quantity=3)
+        self.assertEqual(self.client.patch(url, {"available_quantity": 2}).status_code, 400)
+        self.assertEqual(self.client.patch(url, {"available_quantity": 3}).status_code, 200)
+        self.assertEqual(self.client.delete(url).status_code, 400)
+        Reservation.objects.all().delete()
+        self.assertEqual(self.client.delete(url).status_code, 204)
 
     def test_invalid_service_token_rejected(self):
         response = self.client.post(
