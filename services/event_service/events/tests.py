@@ -3,9 +3,11 @@ from datetime import timedelta
 
 from django.utils import timezone
 from rest_framework.test import APITestCase
+from django.test import override_settings
+
+from .models import Event, TicketType, Reservation
 from rest_framework_simplejwt.tokens import AccessToken
 
-from .models import Event
 
 
 class EventTests(APITestCase):
@@ -68,3 +70,158 @@ class EventTests(APITestCase):
         event_id = self.create().data['id']
         self.assertEqual(self.client.delete(f'/api/events/{event_id}/').status_code, 204)
         self.assertEqual(Event.objects.get(id=event_id).status, 'cancelled')
+
+@override_settings(SERVICE_TOKEN="test-service-token")
+class InternalReservationTests(APITestCase):
+    def setUp(self):
+        self.event = Event.objects.create(
+            title="Test Concert",
+            description="Test event",
+            location="Addis Ababa",
+            start_date=timezone.now() + timedelta(days=5),
+            end_date=timezone.now() + timedelta(days=5, hours=2),
+            organizer_id=uuid.uuid4(),
+            status=Event.Status.PUBLISHED,
+        )
+
+        self.ticket_type = TicketType.objects.create(
+            event=self.event,
+            name="Regular",
+            price=500,
+            available_quantity=10,
+        )
+
+        self.reservation_id = uuid.uuid4()
+
+        self.headers = {
+            "HTTP_X_SERVICE_TOKEN": "test-service-token"
+        }
+
+        self.reserve_url = (
+            f"/internal/events/{self.event.id}/reserve/"
+        )
+        self.release_url = (
+            f"/internal/events/{self.event.id}/release/"
+        )
+        self.confirm_url = (
+            f"/internal/events/{self.event.id}/confirm/"
+        )
+
+    def reserve(self, quantity=2, reservation_id=None):
+        return self.client.post(
+            self.reserve_url,
+            {
+                "ticket_type_id": str(self.ticket_type.id),
+                "reservation_id": str(
+                    reservation_id or self.reservation_id
+                ),
+                "quantity": quantity,
+                "expires_in_seconds": 600,
+            },
+            format="json",
+            **self.headers,
+        )
+
+    def test_reserve_tickets(self):
+        response = self.reserve(quantity=2)
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["data"]["quantity"], 2)
+
+        self.assertEqual(
+            Reservation.objects.get().status,
+            Reservation.Status.RESERVED
+        )
+
+    def test_insufficient_tickets_rejected(self):
+        response = self.reserve(quantity=11)
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(Reservation.objects.count(), 0)
+
+    def test_repeated_reservation_does_not_reserve_twice(self):
+        first = self.reserve(quantity=2)
+        second = self.reserve(quantity=2)
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(Reservation.objects.count(), 1)
+
+    def test_confirm_reservation(self):
+        self.reserve(quantity=3)
+
+        response = self.client.post(
+            self.confirm_url,
+            {"reservation_id": str(self.reservation_id)},
+            format="json",
+            **self.headers,
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.ticket_type.refresh_from_db()
+        self.assertEqual(self.ticket_type.sold_quantity, 3)
+
+        reservation = Reservation.objects.get()
+        self.assertEqual(
+            reservation.status,
+            Reservation.Status.CONFIRMED
+        )
+
+    def test_release_reservation(self):
+        self.reserve(quantity=3)
+
+        response = self.client.post(
+            self.release_url,
+            {"reservation_id": str(self.reservation_id)},
+            format="json",
+            **self.headers,
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.ticket_type.refresh_from_db()
+        self.assertEqual(self.ticket_type.sold_quantity, 0)
+
+        reservation = Reservation.objects.get()
+        self.assertEqual(
+            reservation.status,
+            Reservation.Status.RELEASED
+        )
+
+    def test_cannot_confirm_twice(self):
+        self.reserve(quantity=2)
+
+        first = self.client.post(
+            self.confirm_url,
+            {"reservation_id": str(self.reservation_id)},
+            format="json",
+            **self.headers,
+        )
+
+        second = self.client.post(
+            self.confirm_url,
+            {"reservation_id": str(self.reservation_id)},
+            format="json",
+            **self.headers,
+        )
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 409)
+
+        self.ticket_type.refresh_from_db()
+        self.assertEqual(self.ticket_type.sold_quantity, 2)
+
+    def test_invalid_service_token_rejected(self):
+        response = self.client.post(
+            self.reserve_url,
+            {
+                "ticket_type_id": str(self.ticket_type.id),
+                "reservation_id": str(self.reservation_id),
+                "quantity": 1,
+            },
+            format="json",
+            HTTP_X_SERVICE_TOKEN="wrong-token",
+        )
+
+        self.assertEqual(response.status_code, 401)

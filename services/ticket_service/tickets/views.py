@@ -123,5 +123,5 @@ class StatsView(APIView):
             "tickets_sold": i.sold,
             "revenue": f"{i.revenue:.2f}",
             "attendance": attended.get(i.ticket_type_id, 0),
-            "remaining": i.remaining,
+            "remaining": max(i.total - i.sold, 0),
         } for i in sales])

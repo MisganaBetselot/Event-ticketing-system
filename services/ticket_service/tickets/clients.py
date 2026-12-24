@@ -117,3 +117,49 @@ def notify_purchase(order, ticket_ids):
         ).raise_for_status()
     except requests.RequestException:
         log.warning("Purchase notification failed for order %s", order.id)
+
+def _event_reservation_request(action, event_id, reservation_id, payload=None):
+    try:
+        response = requests.post(
+            f"{settings.EVENT_SERVICE_URL}/internal/events/{event_id}/{action}/",
+            json=payload or {"reservation_id": str(reservation_id)},
+            headers=_headers(),
+            timeout=settings.HTTP_TIMEOUT,
+        )
+    except requests.RequestException:
+        raise ApiError("event_service_unavailable", "Event Service is unreachable.", 503)
+
+    try:
+        body = response.json()
+    except ValueError:
+        raise ApiError("event_service_error", "Event Service returned invalid data.", 502)
+
+    if not response.ok or not body.get("success"):
+        error = body.get("error") or {}
+        raise ApiError(
+            error.get("code", "event_service_error"),
+            error.get("message", "Event Service rejected the request."),
+            response.status_code if response.status_code >= 400 else 502,
+        )
+
+    return body.get("data") or {}
+
+
+def reserve_event_tickets(event_id, ticket_type_id, reservation_id, quantity):
+    return _event_reservation_request(
+        "reserve", event_id, reservation_id,
+        {
+            "ticket_type_id": str(ticket_type_id),
+            "reservation_id": str(reservation_id),
+            "quantity": quantity,
+            "expires_in_seconds": 600,
+        },
+    )
+
+
+def confirm_event_reservation(event_id, reservation_id):
+    return _event_reservation_request("confirm", event_id, reservation_id)
+
+
+def release_event_reservation(event_id, reservation_id):
+    return _event_reservation_request("release", event_id, reservation_id)        
