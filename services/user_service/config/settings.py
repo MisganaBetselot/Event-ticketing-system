@@ -10,22 +10,29 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
+from datetime import timedelta
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
+# Settings come from environment variables so no secrets go to GitHub
+DEBUG = os.environ.get('DEBUG', '0') == '1'
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-!tkx+mlj$k2s8f+9*)a^pqt)ts9%n4_for63i0b#1y5x)7-6w_'
+SECRET_KEY = os.environ.get('SECRET_KEY', '')
+JWT_SECRET = os.environ.get('JWT_SECRET', '')
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# easy defaults, only for your own laptop
+if DEBUG:
+    SECRET_KEY = SECRET_KEY or 'local-only-secret-key-do-not-deploy'
+    JWT_SECRET = JWT_SECRET or 'local-only-jwt-key-shared-by-all-services'
 
-ALLOWED_HOSTS = []
+if not SECRET_KEY or not JWT_SECRET:
+    raise RuntimeError('Set SECRET_KEY and JWT_SECRET (or DEBUG=1 on your laptop)')
+
+ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
 
 # Application definition
@@ -37,6 +44,8 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'rest_framework',
+    'accounts',
 ]
 
 MIDDLEWARE = [
@@ -79,6 +88,17 @@ DATABASES = {
     }
 }
 
+# Docker uses PostgreSQL, your laptop can stay on SQLite
+if os.environ.get('DB_HOST'):
+    DATABASES['default'] = {
+        'ENGINE': 'django.db.backends.postgresql',
+        'HOST': os.environ['DB_HOST'],
+        'PORT': os.environ.get('DB_PORT', '5432'),
+        'NAME': os.environ.get('DB_NAME', 'user_db'),
+        'USER': os.environ.get('DB_USER', 'postgres'),
+        'PASSWORD': os.environ.get('DB_PASSWORD', ''),
+    }
+
 
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
@@ -97,6 +117,20 @@ AUTH_PASSWORD_VALIDATORS = [
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
     },
 ]
+
+
+AUTH_USER_MODEL = 'accounts.User'
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ],
+}
+
+SIMPLE_JWT = {
+    'SIGNING_KEY': JWT_SECRET,
+    'ACCESS_TOKEN_LIFETIME': timedelta(hours=1),
+}
 
 
 # Internationalization
