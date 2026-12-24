@@ -1,0 +1,57 @@
+# Add to the team Compose file, or run alongside it:
+#   docker compose -f docker-compose.yml -f docker-compose.rest.yml up --build
+# Assumes the database service is called "db". Needs DB_PASSWORD, JWT_SECRET,
+# SERVICE_TOKEN and SECRET_KEY in a root .env file that is not committed.
+x-env: &env
+  SECRET_KEY: ${SECRET_KEY}
+  JWT_SECRET: ${JWT_SECRET}
+  SERVICE_TOKEN: ${SERVICE_TOKEN}
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_USER: postgres
+  DB_PASSWORD: ${DB_PASSWORD}
+
+services:
+  ticket-service:
+    build: ./services/ticket_service
+    restart: on-failure
+    depends_on: [db]
+    environment:
+      <<: *env
+      DB_NAME: ticket_db
+      ALLOWED_HOSTS: localhost,ticket-service
+      EVENT_SERVICE_URL: http://event-service:8002
+      PAYMENT_SERVICE_URL: http://payment-service:8004
+      NOTIFICATION_SERVICE_URL: http://notification-report-service:8006
+      CURRENCY: ETB
+  payment-service:
+    build: ./services/payment_service
+    restart: on-failure
+    depends_on: [db]
+    environment:
+      <<: *env
+      DB_NAME: payment_db
+      ALLOWED_HOSTS: localhost,payment-service
+  checkin-service:
+    build: ./services/checkin_service
+    restart: on-failure
+    depends_on: [db]
+    environment:
+      <<: *env
+      DB_NAME: checkin_db
+      ALLOWED_HOSTS: localhost,checkin-service
+      TICKET_SERVICE_URL: http://ticket-service:8003
+  notification-report-service:
+    build: ./services/notification_report_service
+    restart: on-failure
+    depends_on: [db]
+    environment:
+      <<: *env
+      DB_NAME: report_db
+      ALLOWED_HOSTS: localhost,notification-report-service
+      TICKET_SERVICE_URL: http://ticket-service:8003
+  gateway:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports: ["8080:80"]
