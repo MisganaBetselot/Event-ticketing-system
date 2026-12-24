@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Add DB_PASSWORD to .env}
+      POSTGRES_DB: user_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d event_db"]
+      interval: 5s
+      retries: 20
+
+  user-service:
+    build: ./services/user_service
+    ports:
+      - "8001:8001"
+    environment:
+      SECRET_KEY: ${USER_SECRET_KEY:?Add USER_SECRET_KEY to .env}
+      JWT_SECRET: ${JWT_SECRET:?Add JWT_SECRET to .env}
+      DB_HOST: db
+      ALLOWED_HOSTS: localhost,127.0.0.1,user-service
+      DB_NAME: user_db
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  event-service:
+    build: ./services/event_service
+    ports:
+      - "8002:8002"
+    environment:
+      SECRET_KEY: ${EVENT_SECRET_KEY:?Add EVENT_SECRET_KEY to .env}
+      JWT_SECRET: ${JWT_SECRET}
+      DB_HOST: db
+      ALLOWED_HOSTS: localhost,127.0.0.1,event-service
+      DB_NAME: event_db
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
