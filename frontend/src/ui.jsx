@@ -28,3 +28,12 @@ export function useForm(action) {
   }
   return { busy, error, onSubmit }
 }
+
+const eye = 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z'
+export function Password({ label, ...props }) {
+  const [show, setShow] = useState(false)
+  return <Field label={label}><span className="pw"><input type={show ? 'text' : 'password'} required {...props} />
+    <button type="button" aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show} onClick={() => setShow(!show)}>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d={eye} />{show && <path d="M4 4l16 16" />}</svg>
+    </button></span></Field>
+}

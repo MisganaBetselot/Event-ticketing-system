@@ -35,6 +35,18 @@ function EventFields({ e = {} }) {
 const toBody = (f, form) => Object.fromEntries(Object.entries(f).flatMap(([k, v]) =>
   !k.endsWith('_date') ? [[k, v]] : v !== form.elements[k].defaultValue || !form.dataset.edit ? [[k, new Date(v).toISOString()]] : []))
 
+function TypeRow({ e, t, reload }) {
+  const url = `/events/${e.id}/ticket-types/${t.id}/`
+  const save = useForm(async f => { await api(url, { method: 'PATCH', body: f }); reload() })
+  const remove = useForm(async () => { if (confirm(`Delete "${t.name}"?`)) { await api(url, { method: 'DELETE' }); reload() } })
+  return <details><summary>{t.name}: {money(t.price)}, {t.available_quantity} seats</summary>
+    <form onSubmit={save.onSubmit}><Field label="Name"><input name="name" required defaultValue={t.name} /></Field>
+      <Field label="Price (ETB)"><input name="price" type="number" min="0" step="0.01" required defaultValue={t.price} /></Field>
+      <Field label="Seats"><input name="available_quantity" type="number" min="0" required defaultValue={t.available_quantity} /></Field>
+      <Note>{save.error}</Note><button disabled={save.busy}>Save ticket type</button></form>
+    <form onSubmit={remove.onSubmit}><Note>{remove.error}</Note><button className="ghost" disabled={remove.busy}>Delete ticket type</button></form></details>
+}
+
 function Manage({ e, reload }) {
   const edit = useForm(async (f, form) => { await api(`/events/${e.id}/`, { method: 'PATCH', body: toBody(f, form) }); reload() })
   const add = useForm(async (f, form) => { await api(`/events/${e.id}/ticket-types/`, { method: 'POST', body: f }); form.reset(); reload() })
@@ -45,7 +57,7 @@ function Manage({ e, reload }) {
   })
   return <article className="card"><h3>{e.title} <span className="badge">{e.status}</span></h3>
     <p className="muted">{e.location}, {when(e.start_date)}</p>
-    <ul>{e.ticket_types.map(t => <li key={t.id}>{t.name}: {money(t.price)}, {t.available_quantity} seats</li>)}</ul>
+    {e.ticket_types.map(t => <TypeRow key={t.id} e={e} t={t} reload={reload} />)}
     <details><summary>Add ticket type</summary><form onSubmit={add.onSubmit}>
       <Field label="Name"><input name="name" required /></Field><Field label="Price (ETB)"><input name="price" type="number" min="0" step="0.01" required /></Field>
       <Field label="Seats"><input name="available_quantity" type="number" min="0" required /></Field><Note>{add.error}</Note><button disabled={add.busy}>Add ticket type</button></form></details>
