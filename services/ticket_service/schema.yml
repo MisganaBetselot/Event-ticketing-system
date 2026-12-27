@@ -1,0 +1,670 @@
+openapi: 3.0.3
+info:
+  title: ''
+  version: 0.0.0
+paths:
+  /api/schema/:
+    get:
+      operationId: api_schema_retrieve
+      description: |-
+        OpenApi3 schema for this API. Format can be selected via content negotiation.
+
+        - YAML: application/vnd.oai.openapi
+        - JSON: application/vnd.oai.openapi+json
+      parameters:
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - yaml
+      - in: query
+        name: lang
+        schema:
+          type: string
+          enum:
+          - af
+          - ar
+          - ar-dz
+          - ast
+          - az
+          - be
+          - bg
+          - bn
+          - br
+          - bs
+          - ca
+          - ckb
+          - cs
+          - cy
+          - da
+          - de
+          - dsb
+          - el
+          - en
+          - en-au
+          - en-gb
+          - eo
+          - es
+          - es-ar
+          - es-co
+          - es-mx
+          - es-ni
+          - es-ve
+          - et
+          - eu
+          - fa
+          - fi
+          - fr
+          - fy
+          - ga
+          - gd
+          - gl
+          - he
+          - hi
+          - hr
+          - hsb
+          - hu
+          - hy
+          - ia
+          - id
+          - ig
+          - io
+          - is
+          - it
+          - ja
+          - ka
+          - kab
+          - kk
+          - km
+          - kn
+          - ko
+          - ky
+          - lb
+          - lt
+          - lv
+          - mk
+          - ml
+          - mn
+          - mr
+          - ms
+          - my
+          - nb
+          - ne
+          - nl
+          - nn
+          - os
+          - pa
+          - pl
+          - pt
+          - pt-br
+          - ro
+          - ru
+          - sk
+          - sl
+          - sq
+          - sr
+          - sr-latn
+          - sv
+          - sw
+          - ta
+          - te
+          - tg
+          - th
+          - tk
+          - tr
+          - tt
+          - udm
+          - ug
+          - uk
+          - ur
+          - uz
+          - vi
+          - zh-hans
+          - zh-hant
+      tags:
+      - api
+      security:
+      - BearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/vnd.oai.openapi:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/yaml:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/vnd.oai.openapi+json:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/tickets/{ticket_id}/:
+    get:
+      operationId: api_tickets_retrieve
+      description: Return details of a ticket owned by the authenticated attendee.
+      summary: Get ticket details
+      parameters:
+      - in: path
+        name: ticket_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Ticketing
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketDetailSuccessResponse'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketServiceErrorResponse'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketServiceErrorResponse'
+          description: ''
+  /api/tickets/my/:
+    get:
+      operationId: api_tickets_my_retrieve
+      description: Return tickets belonging to the authenticated attendee.
+      summary: Get my tickets
+      tags:
+      - Ticketing
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyTicketsSuccessResponse'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketServiceErrorResponse'
+          description: ''
+  /api/tickets/purchase/:
+    post:
+      operationId: api_tickets_purchase_create
+      description: Reserve ticket inventory, process a mock payment, and issue tickets
+        after successful confirmation. An optional Idempotency-Key prevents duplicate
+        purchases.
+      summary: Purchase tickets
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Optional key, limited to 64 characters.
+      tags:
+      - Ticketing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Purchase'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Purchase'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Purchase'
+        required: true
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseSuccessResponse'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseSuccessResponse'
+          description: ''
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseSuccessResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketServiceErrorResponse'
+          description: ''
+        '402':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketServiceErrorResponse'
+          description: ''
+  /internal/tickets/check-in/:
+    post:
+      operationId: internal_tickets_check_in_create
+      description: Internal endpoint for authorized gate/check-in services.
+      summary: Validate and check in a ticket
+      parameters:
+      - in: header
+        name: X-Service-Token
+        schema:
+          type: string
+        description: Shared service-to-service authentication token.
+        required: true
+      tags:
+      - Internal Check-in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckIn'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CheckIn'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CheckIn'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckInSuccessResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketServiceErrorResponse'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketServiceErrorResponse'
+          description: ''
+  /internal/tickets/stats/:
+    get:
+      operationId: internal_tickets_stats_retrieve
+      description: Return ticket sales, revenue, attendance, and remaining inventory.
+        Results can be filtered by organizer_id or event_id.
+      summary: Get ticket sales and attendance statistics
+      parameters:
+      - in: header
+        name: X-Service-Token
+        schema:
+          type: string
+        description: Shared service-to-service authentication token.
+        required: true
+      - in: query
+        name: event_id
+        schema:
+          type: string
+          format: uuid
+        description: Filter statistics by event.
+      - in: query
+        name: organizer_id
+        schema:
+          type: string
+        description: Filter statistics by organizer.
+      tags:
+      - Internal Reporting
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketStatsSuccessResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketServiceErrorResponse'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketServiceErrorResponse'
+          description: ''
+components:
+  schemas:
+    CheckIn:
+      type: object
+      properties:
+        qr_token:
+          type: string
+          maxLength: 64
+        staff_id:
+          type: string
+          maxLength: 64
+        scan_id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - qr_token
+      - scan_id
+      - staff_id
+    CheckInResult:
+      type: object
+      properties:
+        ticket_id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+        event_title:
+          type: string
+        ticket_type:
+          type: string
+        checked_in_at:
+          type: string
+      required:
+      - checked_in_at
+      - event_id
+      - event_title
+      - ticket_id
+      - ticket_type
+    CheckInSuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/CheckInResult'
+      required:
+      - data
+      - success
+    MyTicketsSuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ticket'
+      required:
+      - data
+      - success
+    Order:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/OrderStatusEnum'
+        event_id:
+          type: string
+          format: uuid
+          readOnly: true
+        ticket_type_id:
+          type: string
+          format: uuid
+          readOnly: true
+        quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        total_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        payment_reference:
+          type: string
+          maxLength: 40
+        failure_reason:
+          type: string
+          maxLength: 255
+        tickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ticket'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - event_id
+      - id
+      - quantity
+      - ticket_type_id
+      - tickets
+      - total_amount
+      - unit_price
+    OrderStatusEnum:
+      enum:
+      - pending
+      - paid
+      - failed
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `paid` - Paid
+        * `failed` - Failed
+    PaymentMethodEnum:
+      enum:
+      - mock_card
+      - mock_mobile
+      type: string
+      description: |-
+        * `mock_card` - mock_card
+        * `mock_mobile` - mock_mobile
+    Purchase:
+      type: object
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        ticket_type_id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          maximum: 10
+          minimum: 1
+        payment_method:
+          allOf:
+          - $ref: '#/components/schemas/PaymentMethodEnum'
+          default: mock_card
+        simulate:
+          allOf:
+          - $ref: '#/components/schemas/SimulateEnum'
+          default: success
+      required:
+      - event_id
+      - quantity
+      - ticket_type_id
+    PurchaseSuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/Order'
+      required:
+      - data
+      - success
+    SimulateEnum:
+      enum:
+      - success
+      - failure
+      type: string
+      description: |-
+        * `success` - success
+        * `failure` - failure
+    Ticket:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        order_id:
+          type: string
+          format: uuid
+          readOnly: true
+        event_id:
+          type: string
+          format: uuid
+          readOnly: true
+        event_title:
+          type: string
+          readOnly: true
+        ticket_type:
+          type: string
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/TicketStatusEnum'
+        qr_token:
+          type: string
+          readOnly: true
+        qr_code:
+          type: string
+          readOnly: true
+        used_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - event_id
+      - event_title
+      - id
+      - order_id
+      - qr_code
+      - qr_token
+      - ticket_type
+    TicketDetailSuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/Ticket'
+      required:
+      - data
+      - success
+    TicketServiceError:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          nullable: true
+      required:
+      - code
+      - details
+      - message
+    TicketServiceErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        error:
+          $ref: '#/components/schemas/TicketServiceError'
+      required:
+      - error
+      - success
+    TicketStatsItem:
+      type: object
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        event_title:
+          type: string
+        ticket_type_id:
+          type: string
+          format: uuid
+        ticket_type:
+          type: string
+        tickets_sold:
+          type: integer
+        revenue:
+          type: string
+        attendance:
+          type: integer
+        remaining:
+          type: integer
+      required:
+      - attendance
+      - event_id
+      - event_title
+      - remaining
+      - revenue
+      - ticket_type
+      - ticket_type_id
+      - tickets_sold
+    TicketStatsSuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketStatsItem'
+      required:
+      - data
+      - success
+    TicketStatusEnum:
+      enum:
+      - valid
+      - used
+      type: string
+      description: |-
+        * `valid` - Valid
+        * `used` - Used
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

@@ -9,3 +9,4 @@ gunicorn==27.0.1
 psycopg==3.3.11
 psycopg-binary==3.3.11
 PyJWT==2.10.1
+drf-spectacular==0.30.0

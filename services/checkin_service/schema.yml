@@ -1,0 +1,291 @@
+openapi: 3.0.3
+info:
+  title: Check-in Service API
+  version: 1.0.0
+  description: QR ticket scanning and gate check-in validation.
+paths:
+  /api/checkin/scan/:
+    post:
+      operationId: checkin_scan_create
+      description: Accepts a QR token from gate staff, requests validation from Ticket
+        Service, and records the check-in result. Only gate staff and administrators
+        may use this endpoint.
+      summary: Scan and validate a QR ticket
+      tags:
+      - Check-in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Scan'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Scan'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Scan'
+        required: true
+      security:
+      - BearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanSuccessResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanErrorResponse'
+          description: Invalid scan request.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanErrorResponse'
+          description: User is not authorized to scan tickets.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanErrorResponse'
+          description: Ticket was not found.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanErrorResponse'
+          description: Ticket has already been used.
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanErrorResponse'
+          description: Ticket Service is unavailable.
+  /api/schema/:
+    get:
+      operationId: schema_retrieve
+      description: |-
+        OpenApi3 schema for this API. Format can be selected via content negotiation.
+
+        - YAML: application/vnd.oai.openapi
+        - JSON: application/vnd.oai.openapi+json
+      parameters:
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - yaml
+      - in: query
+        name: lang
+        schema:
+          type: string
+          enum:
+          - af
+          - ar
+          - ar-dz
+          - ast
+          - az
+          - be
+          - bg
+          - bn
+          - br
+          - bs
+          - ca
+          - ckb
+          - cs
+          - cy
+          - da
+          - de
+          - dsb
+          - el
+          - en
+          - en-au
+          - en-gb
+          - eo
+          - es
+          - es-ar
+          - es-co
+          - es-mx
+          - es-ni
+          - es-ve
+          - et
+          - eu
+          - fa
+          - fi
+          - fr
+          - fy
+          - ga
+          - gd
+          - gl
+          - he
+          - hi
+          - hr
+          - hsb
+          - hu
+          - hy
+          - ia
+          - id
+          - ig
+          - io
+          - is
+          - it
+          - ja
+          - ka
+          - kab
+          - kk
+          - km
+          - kn
+          - ko
+          - ky
+          - lb
+          - lt
+          - lv
+          - mk
+          - ml
+          - mn
+          - mr
+          - ms
+          - my
+          - nb
+          - ne
+          - nl
+          - nn
+          - os
+          - pa
+          - pl
+          - pt
+          - pt-br
+          - ro
+          - ru
+          - sk
+          - sl
+          - sq
+          - sr
+          - sr-latn
+          - sv
+          - sw
+          - ta
+          - te
+          - tg
+          - th
+          - tk
+          - tr
+          - tt
+          - udm
+          - ug
+          - uk
+          - ur
+          - uz
+          - vi
+          - zh-hans
+          - zh-hant
+      tags:
+      - schema
+      security:
+      - BearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/vnd.oai.openapi:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/yaml:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/vnd.oai.openapi+json:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+components:
+  schemas:
+    Scan:
+      type: object
+      properties:
+        qr_token:
+          type: string
+          maxLength: 64
+        event_id:
+          type: string
+          format: uuid
+      required:
+      - qr_token
+    ScanError:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          nullable: true
+      required:
+      - code
+      - details
+      - message
+    ScanErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        error:
+          $ref: '#/components/schemas/ScanError'
+      required:
+      - error
+      - success
+    ScanResult:
+      type: object
+      properties:
+        ticket_id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+        event_title:
+          type: string
+        ticket_type:
+          type: string
+        checked_in_at:
+          type: string
+          format: date-time
+        check_in_id:
+          type: string
+          format: uuid
+        gate_staff_id:
+          type: string
+      required:
+      - check_in_id
+      - checked_in_at
+      - event_id
+      - event_title
+      - gate_staff_id
+      - ticket_id
+      - ticket_type
+    ScanSuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/ScanResult'
+      required:
+      - data
+      - success
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
