@@ -6,11 +6,11 @@ import { useApi, useForm, State, Note, Field, when, money } from './ui'
 export function MyTickets() {
   const q = useApi('/tickets/my/')
   return <><h1>My tickets</h1><State q={q}>{list => list.length ? <div className="list">{list.map(t =>
-    <article className={'stub ' + t.status} key={t.id}>
+    <article className={'ticket ' + t.status} key={t.id}>
       <div className="side"><img src={t.qr_code} alt={`QR code for ${t.event_title}`} /></div>
       <div className="main"><h3>{t.event_title}</h3><p>{t.ticket_type}</p>
         <span className="badge">{t.status}</span>{t.used_at && <p className="muted">Used {when(t.used_at)}</p>}
-        <details><summary>Show ticket code</summary><code>{t.qr_token}</code></details></div></article>)}</div>
+        <details><summary>Show ticket code</summary><code>{t.qr_token}</code></details><button className="ghost" onClick={() => window.print()}>Print or save as PDF</button></div></article>)}</div>
     : <p className="muted">You have no tickets yet. Browse events to buy one.</p>}</State></>
 }
 

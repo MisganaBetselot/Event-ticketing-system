@@ -10,18 +10,18 @@ import './styles.css'
 function Guard({ user, roles, children }) {
   const from = useLocation().pathname
   if (!user) return <Navigate to="/login" state={{ from }} replace />
-  return roles.includes(user.role) ? children : <p>Your account does not have access to this page.</p>
+  return roles.includes(user.role) ? children : <div className="page"><h2>This page is for another type of account</h2><p>You are signed in as {user.role.replace('_', ' ')}.</p><Link className="button" to="/">Back to events</Link></div>
 }
 function App() {
   const [s, set] = useState(session.get)
   useEffect(() => { const f = () => set(session.get()); addEventListener('session', f); return () => removeEventListener('session', f) }, [])
   const user = s?.user, is = (...r) => r.includes(user?.role)
   return <BrowserRouter>
-    <nav><Link className="brand" to="/">AradaEvent</Link><NavLink to="/" end>Events</NavLink>
+    <nav><Link className="brand" to="/">AradaEvent</Link><span className="pill"><NavLink to="/" end>Events</NavLink>
       {is('attendee') && <NavLink to="/tickets">My tickets</NavLink>}
       {is('organizer', 'admin') && <NavLink to="/dashboard">Dashboard</NavLink>}
       {is('gate_staff', 'admin') && <NavLink to="/scan">Scan</NavLink>}
-      <NavLink to="/about">About</NavLink><NavLink to="/help">Help</NavLink>
+      <NavLink to="/about">About</NavLink><NavLink to="/help">Help</NavLink></span>
       <span className="spacer" />
       {user ? <><span>{user.username}</span><button className="ghost" onClick={() => session.set(null)}>Log out</button></>
         : <><NavLink to="/login">Log in</NavLink><NavLink to="/register">Sign up</NavLink></>}</nav>

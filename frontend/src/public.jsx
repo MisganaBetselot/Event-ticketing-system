@@ -3,19 +3,51 @@ import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { api, session } from './api'
 import { useApi, useForm, State, Note, Field, when, money, Password } from './ui'
 
+function Hero({ list = [] }) {
+  const next = list.filter(e => new Date(e.start_date) > new Date()).sort((a, b) => new Date(a.start_date) - new Date(b.start_date))
+  const [i, setI] = useState(0), e = next[i % (next.length || 1)]
+  const prices = next.flatMap(x => x.ticket_types.map(t => +t.price))
+  const tilt = ev => {
+    const r = ev.currentTarget.getBoundingClientRect()
+    ev.currentTarget.style.setProperty('--ry', `${((ev.clientX - r.left) / r.width - .5) * 34}deg`)
+    ev.currentTarget.style.setProperty('--rx', `${(.5 - (ev.clientY - r.top) / r.height) * 26}deg`)
+  }
+  const reset = ev => ['--rx', '--ry'].forEach(v => ev.currentTarget.style.removeProperty(v))
+  return <header className="hero">
+    <div><h1>Your night out starts with one ticket</h1><a className="button light" href="#events">Browse events</a></div>
+    <div className="stage" onPointerMove={tilt} onPointerLeave={reset}>
+      <i className="back one" /><i className="back two" />
+      <Link className="big-ticket" key={e?.id} to={e ? `/events/${e.id}` : '/'}>
+        <div><small>{e ? when(e.start_date) : 'AradaEvent'}</small><strong>{e ? e.title : 'New events soon'}</strong><span>{e?.location}</span></div>
+        <b aria-hidden="true" /></Link></div>
+    <div className="aside"><p>Pick a show, pay, and walk in with the QR code on your phone.</p>
+      {next.length > 1 && <button className="ghost" onClick={() => setI(i + 1)}>Show another event</button>}
+      {next.length > 0 && <dl><div><dt>{next.length}</dt><dd>upcoming events</dd></div>{prices.length > 0 && <div><dt>{Math.min(...prices)}</dt><dd>ETB, lowest price</dd></div>}</dl>}</div>
+  </header>
+}
+
+function calendar(e) {
+  const t = d => new Date(d).toISOString().replace(/[-:]|\.\d{3}/g, '')
+  const clean = s => String(s).replace(/[\r\n,;]+/g, ' ')
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AradaEvent//EN', 'BEGIN:VEVENT', `UID:${e.id}`, `DTSTAMP:${t(new Date())}`,
+    `DTSTART:${t(e.start_date)}`, `DTEND:${t(e.end_date)}`, `SUMMARY:${clean(e.title)}`, `LOCATION:${clean(e.location)}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })), download: 'event.ics' })
+  a.click(); URL.revokeObjectURL(a.href)
+}
+
 export function Events() {
   const q = useApi('/events/'), [term, setTerm] = useState(''), [sort, setSort] = useState('date')
   return <>
-    <header className="hero"><h1>What is happening in town</h1><p>Concerts, talks and gatherings. Get your ticket online and walk in with a QR code.</p>
-      <input aria-label="Search events" placeholder="Search by title or place" value={term} onChange={e => setTerm(e.target.value)} /></header>
-    <div className="bar"><h2>Upcoming events</h2><select aria-label="Sort events" value={sort} onChange={e => setSort(e.target.value)}><option value="date">Soonest first</option><option value="price">Lowest price first</option></select></div>
+    <Hero list={q.data} />
+    <input className="search" aria-label="Search events" placeholder="Search by title or place" value={term} onChange={e => setTerm(e.target.value)} />
+    <div className="bar" id="events"><h2>Upcoming events</h2><select aria-label="Sort events" value={sort} onChange={e => setSort(e.target.value)}><option value="date">Soonest first</option><option value="price">Lowest price first</option></select></div>
     <State q={q}>{events => {
       const list = events.filter(e => (e.title + e.location).toLowerCase().includes(term.toLowerCase()))
       const low = e => Math.min(...e.ticket_types.map(t => +t.price), 1e12)
       list.sort((a, b) => sort === 'price' ? low(a) - low(b) : new Date(a.start_date) - new Date(b.start_date))
       return list.length ? <div className="list">{list.map(e => {
         const d = new Date(e.start_date), prices = e.ticket_types.map(t => +t.price)
-        return <Link className="stub" key={e.id} to={`/events/${e.id}`}>
+        return <Link className="poster" key={e.id} to={`/events/${e.id}`}>
           <div className="side"><b>{d.getDate()}</b>{d.toLocaleString('en', { month: 'short' })}</div>
           <div className="main"><h3>{e.title}</h3><p className="muted">{e.location}, {when(e.start_date)}</p>
             <strong>{prices.length ? `From ${money(Math.min(...prices))}` : 'Tickets coming soon'}</strong></div></Link>
@@ -55,8 +87,8 @@ function Checkout({ event }) {
 
 export function EventDetail() {
   const q = useApi(`/events/${useParams().id}/`)
-  return <State q={q}>{e => <div className="split"><article><h1>{e.title}</h1>
-    <p><b>{e.location}</b><br />{when(e.start_date)} to {when(e.end_date)}</p><p className="pre">{e.description}</p></article>
+  return <State q={q}>{e => <div className="split"><article><h1 className="banner">{e.title}</h1>
+    <p><b>{e.location}</b><br />{when(e.start_date)} to {when(e.end_date)}</p><p className="pre">{e.description}</p><button className="ghost" onClick={() => calendar(e)}>Add to calendar</button></article>
     <Checkout event={e} /></div>}</State>
 }
 
