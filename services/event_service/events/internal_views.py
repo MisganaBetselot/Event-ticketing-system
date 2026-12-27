@@ -9,6 +9,7 @@ from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from rest_framework import serializers
 from rest_framework.decorators import (
     api_view,
     authentication_classes,
@@ -17,7 +18,77 @@ from rest_framework.decorators import (
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from drf_spectacular.utils import (
+    extend_schema,
+    inline_serializer,
+    OpenApiParameter,
+    OpenApiTypes,
+)
+
 from .models import Event, TicketType, Reservation
+
+
+SERVICE_TOKEN_PARAMETER = OpenApiParameter(
+    name="X-Service-Token",
+    type=OpenApiTypes.STR,
+    location=OpenApiParameter.HEADER,
+    required=True,
+    description="Internal service authentication token.",
+)
+
+RESERVATION_DATA_SCHEMA = inline_serializer(
+    name="InternalReservationData",
+    fields={
+        "reservation_id": serializers.UUIDField(),
+        "unit_price": serializers.CharField(),
+        "quantity": serializers.IntegerField(),
+        "expires_at": serializers.DateTimeField(),
+        "status": serializers.CharField(),
+    },
+)
+
+RESERVATION_SUCCESS_SCHEMA = inline_serializer(
+    name="InternalReservationSuccess",
+    fields={
+        "success": serializers.BooleanField(),
+        "data": RESERVATION_DATA_SCHEMA,
+    },
+)
+
+INTERNAL_ERROR_SCHEMA = inline_serializer(
+    name="InternalReservationError",
+    fields={
+        "success": serializers.BooleanField(),
+        "error": inline_serializer(
+            name="InternalReservationErrorDetails",
+            fields={
+                "code": serializers.CharField(),
+                "message": serializers.CharField(),
+                "details": serializers.DictField(),
+            },
+        ),
+    },
+)
+
+RESERVE_REQUEST_SCHEMA = inline_serializer(
+    name="ReserveTicketsRequest",
+    fields={
+        "ticket_type_id": serializers.UUIDField(),
+        "reservation_id": serializers.UUIDField(),
+        "quantity": serializers.IntegerField(min_value=1),
+        "expires_in_seconds": serializers.IntegerField(
+            min_value=1,
+            required=False,
+        ),
+    },
+)
+
+FINALIZE_REQUEST_SCHEMA = inline_serializer(
+    name="FinalizeReservationRequest",
+    fields={
+        "reservation_id": serializers.UUIDField(),
+    },
+)
 
 
 def error_response(code, message, status):
@@ -81,6 +152,20 @@ def check_existing_reservation(reservation, event_id, ticket_type_id, quantity):
     }, status=200)
 
 
+@extend_schema(
+    summary="Reserve event tickets",
+    description="Temporarily reserves tickets for an event.",
+    parameters=[SERVICE_TOKEN_PARAMETER],
+    request=RESERVE_REQUEST_SCHEMA,
+    responses={
+        201: RESERVATION_SUCCESS_SCHEMA,
+        200: RESERVATION_SUCCESS_SCHEMA,
+        400: INTERNAL_ERROR_SCHEMA,
+        401: INTERNAL_ERROR_SCHEMA,
+        404: INTERNAL_ERROR_SCHEMA,
+        409: INTERNAL_ERROR_SCHEMA,
+    },
+)
 @api_view(["POST"])
 @authentication_classes([])
 @permission_classes([AllowAny])
@@ -197,7 +282,6 @@ def finalize_reservation(request, event_id, action):
             event_id=event_id
         )
 
-        # asking to confirm twice is safe: stock is only counted once
         if action == "confirm" and reservation.status == Reservation.Status.CONFIRMED:
             return Response({
                 "success": True,
@@ -211,7 +295,6 @@ def finalize_reservation(request, event_id, action):
                 409
             )
 
-        # a late payment can still be confirmed if the seats are free
         if action == "release" and reservation.expires_at <= timezone.now():
             return error_response(
                 "RESERVATION_EXPIRED",
@@ -251,6 +334,19 @@ def finalize_reservation(request, event_id, action):
     }, status=200)
 
 
+@extend_schema(
+    summary="Release reserved tickets",
+    description="Releases an active ticket reservation.",
+    parameters=[SERVICE_TOKEN_PARAMETER],
+    request=FINALIZE_REQUEST_SCHEMA,
+    responses={
+        200: RESERVATION_SUCCESS_SCHEMA,
+        400: INTERNAL_ERROR_SCHEMA,
+        401: INTERNAL_ERROR_SCHEMA,
+        404: INTERNAL_ERROR_SCHEMA,
+        409: INTERNAL_ERROR_SCHEMA,
+    },
+)
 @api_view(["POST"])
 @authentication_classes([])
 @permission_classes([AllowAny])
@@ -258,6 +354,19 @@ def release_tickets(request, event_id):
     return finalize_reservation(request, event_id, "release")
 
 
+@extend_schema(
+    summary="Confirm reserved tickets",
+    description="Confirms a reservation and updates the sold ticket quantity.",
+    parameters=[SERVICE_TOKEN_PARAMETER],
+    request=FINALIZE_REQUEST_SCHEMA,
+    responses={
+        200: RESERVATION_SUCCESS_SCHEMA,
+        400: INTERNAL_ERROR_SCHEMA,
+        401: INTERNAL_ERROR_SCHEMA,
+        404: INTERNAL_ERROR_SCHEMA,
+        409: INTERNAL_ERROR_SCHEMA,
+    },
+)
 @api_view(["POST"])
 @authentication_classes([])
 @permission_classes([AllowAny])

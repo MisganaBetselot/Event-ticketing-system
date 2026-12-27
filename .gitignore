@@ -18,3 +18,6 @@ dist/
 # IDE
 .vscode/
 .idea/
+services/user_service/login.json
+services/user_service/register.json
+services/user_service/db_before_migration_repair.sqlite3
