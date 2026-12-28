@@ -14,14 +14,113 @@ export function MyTickets() {
     : <p className="muted">You have no tickets yet. Browse events to buy one.</p>}</State></>
 }
 
+
 function Report() {
   const q = useApi('/reports/summary/')
-  return <section><h2>Sales and attendance <button className="ghost" onClick={q.reload}>Refresh</button></h2><State q={q}>{r => <>
-    <div className="stats">{[['Tickets sold', r.tickets_sold], ['Revenue', money(r.total_revenue)], ['Checked in', r.attendance], ['Remaining', r.remaining_quantity]]
-      .map(([k, v]) => <div key={k}><b>{v}</b>{k}</div>)}</div>
-    {r.by_ticket_type.length > 0 && <div className="scroll"><table><thead><tr>{['Event', 'Type', 'Sold', 'Revenue', 'Checked in', 'Left'].map(h => <th key={h}>{h}</th>)}</tr></thead>
-      <tbody>{r.by_ticket_type.map(x => <tr key={x.ticket_type_id}><td>{x.event_title}</td><td>{x.ticket_type}</td><td>{x.tickets_sold}</td><td>{money(x.revenue)}</td><td>{x.attendance}</td><td>{x.remaining}</td></tr>)}</tbody></table></div>}</>}</State></section>
+  const [exporting, setExporting] = useState('')
+  const [exportError, setExportError] = useState('')
+
+  const exportReport = async (format) => {
+    setExporting(format)
+    setExportError('')
+
+    try {
+      const { downloadFile } = await import('./api')
+
+      const filename = format === 'pdf'
+        ? 'sales-attendance-report.pdf'
+        : 'sales-attendance-report.xlsx'
+
+      await downloadFile(
+        `/reports/export/${format}/`,
+        filename
+      )
+    } catch (error) {
+      setExportError(error.message)
+    } finally {
+      setExporting('')
+    }
+  }
+
+  return <section>
+    <h2>
+      Sales and attendance{' '}
+      <button className="ghost" onClick={q.reload}>
+        Refresh
+      </button>
+    </h2>
+
+    <div className="actions">
+      <button
+        className="ghost"
+        disabled={!!exporting}
+        onClick={() => exportReport('pdf')}
+      >
+        {exporting === 'pdf' ? 'Preparing PDF...' : 'Export PDF'}
+      </button>
+
+      <button
+        className="ghost"
+        disabled={!!exporting}
+        onClick={() => exportReport('excel')}
+      >
+        {exporting === 'excel' ? 'Preparing Excel...' : 'Export Excel'}
+      </button>
+    </div>
+
+    {exportError && (
+      <p className="note error" role="alert">{exportError}</p>
+    )}
+
+    <State q={q}>
+      {r => <>
+        <div className="stats">
+          {[
+            ['Tickets sold', r.tickets_sold],
+            ['Revenue', money(r.total_revenue)],
+            ['Checked in', r.attendance],
+            ['Remaining', r.remaining_quantity]
+          ].map(([k, v]) =>
+            <div key={k}><b>{v}</b>{k}</div>
+          )}
+        </div>
+
+        {r.by_ticket_type.length > 0 &&
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    'Event',
+                    'Type',
+                    'Sold',
+                    'Revenue',
+                    'Checked in',
+                    'Left'
+                  ].map(h => <th key={h}>{h}</th>)}
+                </tr>
+              </thead>
+
+              <tbody>
+                {r.by_ticket_type.map(x =>
+                  <tr key={x.ticket_type_id}>
+                    <td>{x.event_title}</td>
+                    <td>{x.ticket_type}</td>
+                    <td>{x.tickets_sold}</td>
+                    <td>{money(x.revenue)}</td>
+                    <td>{x.attendance}</td>
+                    <td>{x.remaining}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        }
+      </>}
+    </State>
+  </section>
 }
+
 
 function EventFields({ e = {} }) {
   const local = d => d ? new Date(new Date(d) - new Date(d).getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : ''
