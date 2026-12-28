@@ -1,0 +1,103 @@
+@startuml
+title Event Ticketing and Management System\nUML Component Diagram
+
+left to right direction
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam defaultFontName Arial
+skinparam ArrowColor #34495E
+skinparam ComponentBorderColor #24527A
+skinparam ComponentBackgroundColor #EAF3F8
+skinparam DatabaseBorderColor #287A58
+skinparam DatabaseBackgroundColor #EAF7EF
+
+package "Client Layer" {
+  [React Frontend] as FE
+}
+
+package "API Gateway Layer" {
+  [Nginx API Gateway] as GW
+}
+
+package "Backend Services" {
+  component "User Service" as US
+  component "Event Service" as ES
+  component "Ticket Service" as TS
+  component "Payment Service" as PS
+  component "Check-in Service" as CS
+  component "Notification &\nReport Service" as NS
+}
+
+package "Data Layer" {
+  database "user_db" as UDB
+  database "event_db" as EDB
+  database "ticket_db" as TDB
+  database "payment_db" as PDB
+  database "checkin_db" as CDB
+  database "report_db" as RDB
+}
+
+' Provided interfaces (lollipops)
+() "IUserAPI\nRegistration / Login" as IUser
+() "IEventAPI\nEvent Management" as IEvent
+() "ITicketAPI\nPurchase / Ticket Retrieval" as ITicket
+() "IPaymentAPI\nMock Payment Processing" as IPayment
+() "ICheckInAPI\nQR Validation" as ICheckIn
+() "INotificationAPI\nPurchase Notifications" as INotification
+() "IReportAPI\nSales / Attendance Reports" as IReport
+
+US - IUser
+ES - IEvent
+TS - ITicket
+PS - IPayment
+CS - ICheckIn
+NS - INotification
+NS - IReport
+
+FE --> GW : HTTPS / REST
+GW ..> IUser : /api/users/
+GW ..> IEvent : /api/events/
+GW ..> ITicket : /api/tickets/
+GW ..> IPayment : /api/payments/
+GW ..> ICheckIn : /api/checkin/
+GW ..> IReport : /api/reports/
+
+' Required service interfaces / internal service-to-service calls
+TS ..> IEvent : event / ticket-type lookup
+TS ..> IPayment : payment request
+TS ..> INotification : purchase notice
+CS ..> ITicket : validate ticket / QR
+NS ..> ITicket : ticket sales and attendance statistics
+
+US --> UDB
+ES --> EDB
+TS --> TDB
+PS --> PDB
+CS --> CDB
+NS --> RDB
+
+note right of TS
+  Reservation / stock-hold operations
+  are handled within Ticket Service.
+  Internal service calls use
+  X-Service-Token authentication.
+end note
+
+note bottom of CS
+  First valid QR scan is accepted.
+  Repeated scans are rejected.
+end note
+
+note bottom of PS
+  Sandbox / mock payments only.
+  No real money is processed.
+end note
+
+legend bottom
+  |= Symbol |= Meaning |
+  | () | Provided interface (lollipop) |
+  | ..> | Required interface / dependency |
+  | --> | Communication or data ownership |
+endlegend
+@enduml
